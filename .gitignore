@@ -1,0 +1,6 @@
+bin/
+model.bin
+*.test
+data/
+.idea/
+.vscode/
