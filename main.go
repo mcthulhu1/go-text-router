@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/csv"
+	"encoding/gob"
 	"flag"
 	"fmt"
 	"io"
@@ -289,10 +290,65 @@ func loadAGNews(path string) ([]string, []string, error) {
 	return texts, labels, nil
 }
 
+
+// --- model persistence ---
+
+type savedModel struct {
+	Vocab    map[string]int
+	IDF      []float64
+	DocCount int
+	Classes  []string
+	LogPrior []float64
+	LogLike  []map[int]float64
+	DefaultLL []float64
+	VocabSize int
+}
+
+func saveModel(path string, tf *tfidfVec, nb *nbClassifier) error {
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	m := savedModel{
+		Vocab: tf.vocab, IDF: tf.idf, DocCount: tf.docCount,
+		Classes: nb.classes, LogPrior: nb.logPrior,
+		LogLike: nb.logLike, DefaultLL: nb.defaultLL,
+		VocabSize: nb.vocabSize,
+	}
+	return gob.NewEncoder(f).Encode(m)
+}
+
+func loadModel(path string, tf *tfidfVec, nb *nbClassifier) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	var m savedModel
+	if err := gob.NewDecoder(f).Decode(&m); err != nil {
+		return err
+	}
+	tf.vocab = m.Vocab
+	tf.idf = m.IDF
+	tf.docCount = m.DocCount
+	nb.classes = m.Classes
+	nb.logPrior = m.LogPrior
+	nb.logLike = m.LogLike
+	nb.defaultLL = m.DefaultLL
+	nb.vocabSize = m.VocabSize
+	nb.classIndex = make(map[string]int, len(nb.classes))
+	for i, c := range nb.classes {
+		nb.classIndex[c] = i
+	}
+	return nil
+}
+
 func main() {
 	dataPath := flag.String("data", "data/ag_news_train.csv", "path to AG News CSV")
 	alpha := flag.Float64("alpha", 1.0, "smoothing parameter")
 	testSplit := flag.Float64("test-split", 0.2, "test fraction")
+	modelOut := flag.String("out", "model.bin", "output model path")
 	seed := flag.Int64("seed", 7, "random seed")
 	flag.Parse()
 
@@ -353,4 +409,9 @@ func main() {
 		}
 	}
 	log.Printf("accuracy: %.4f (%d/%d)", float64(correct)/float64(len(testTexts)), correct, len(testTexts))
+
+	if err := saveModel(*modelOut, tf, nb); err != nil {
+		log.Fatal(err)
+	}
+	log.Printf("model saved to %s", *modelOut)
 }
