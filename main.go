@@ -226,25 +226,25 @@ func (nb *nbClassifier) predict(vec map[int]float64) (string, float64, map[strin
 		logScores[ci] = s
 	}
 
+	// log-sum-exp for numerical stability
+	maxLog := logScores[0]
 	bestIdx := 0
 	for i, s := range logScores {
-		if s > logScores[bestIdx] {
+		if s > maxLog {
+			maxLog = s
 			bestIdx = i
 		}
 	}
 
-	// softmax
-	var total float64
-	probs := make(map[string]float64, len(nb.classes))
-	for i, s := range logScores {
-		e := math.Exp(s)
-		probs[nb.classes[i]] = e
-		total += e
+	var sumExp float64
+	for _, s := range logScores {
+		sumExp += math.Exp(s - maxLog)
 	}
-	if total > 0 {
-		for k := range probs {
-			probs[k] /= total
-		}
+	logNorm := maxLog + math.Log(sumExp)
+
+	probs := make(map[string]float64, len(nb.classes))
+	for i, c := range nb.classes {
+		probs[c] = math.Exp(logScores[i] - logNorm)
 	}
 
 	return nb.classes[bestIdx], probs[nb.classes[bestIdx]], probs
