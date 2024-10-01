@@ -72,7 +72,7 @@ func (t *Tokenizer) Tokenize(text string) []string {
 		filtered = append(filtered, w)
 	}
 
-	if t.maxNGram <= 1 {
+	if t.maxNGram <= 1 || len(filtered) < 2 {
 		return filtered
 	}
 
@@ -84,6 +84,7 @@ func (t *Tokenizer) normalize(text string) string {
 	var b strings.Builder
 	b.Grow(len(text))
 
+	// FIXME: only handles latin scripts well, CJK needs word segmentation
 	for _, r := range text {
 		switch {
 		case unicode.IsLetter(r) || unicode.IsDigit(r):
