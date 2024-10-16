@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mcthulhu1/go-text-router/internal/classifier"
+	"github.com/mcthulhu1/go-text-router/internal/metrics"
 	"github.com/mcthulhu1/go-text-router/internal/ratelimit"
 	"github.com/mcthulhu1/go-text-router/internal/router"
 )
@@ -40,7 +41,6 @@ func main() {
 	}
 	log.Printf("model loaded, classes: %v", clf.Classes())
 
-	// TODO: load from config file instead of hardcoding
 	rtr, err := router.New(router.Config{
 		Routes: []router.Route{
 			{Class: "World", Action: router.ActionForward, Target: "world-news-queue"},
@@ -56,6 +56,7 @@ func main() {
 	}
 
 	limiter := ratelimit.NewPerClassLimiter(*rateLimit, *burst)
+	met := metrics.New()
 
 	http.HandleFunc("/classify", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -77,12 +78,16 @@ func main() {
 		pred := clf.Classify(req.Text)
 		latency := time.Since(start)
 
+		met.RecordClassification(pred.Class, latency)
+
 		if !limiter.Allow(pred.Class) {
+			met.RecordRateLimited()
 			http.Error(w, `{"error": "rate limited"}`, http.StatusTooManyRequests)
 			return
 		}
 
 		result := rtr.Route(pred.Class, pred.Confidence)
+		met.RecordRoute(result.Target)
 
 		resp := classifyResponse{
 			Class:      pred.Class,
@@ -100,6 +105,8 @@ func main() {
 		w.WriteHeader(http.StatusOK)
 		w.Write([]byte(`{"status": "ok"}`))
 	})
+
+	http.Handle("/metrics", met.Handler())
 
 	addr := fmt.Sprintf(":%d", *port)
 	log.Printf("starting server on %s", addr)
