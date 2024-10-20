@@ -41,6 +41,7 @@ func main() {
 	}
 	log.Printf("model loaded, classes: %v", clf.Classes())
 
+	// TODO: load from config file instead of hardcoding
 	rtr, err := router.New(router.Config{
 		Routes: []router.Route{
 			{Class: "World", Action: router.ActionForward, Target: "world-news-queue"},
@@ -98,7 +99,9 @@ func main() {
 		}
 
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(resp)
+		if err := json.NewEncoder(w).Encode(resp); err != nil {
+			log.Printf("json encode: %v", err)
+		}
 	})
 
 	http.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
